@@ -76,6 +76,44 @@ def main():
     return web_app
 
 
+# Japan node: same image and subscription logic as main(), pinned to
+# ap-northeast (Tokyo, narrow region, 1.75x base price). Uses its own Modal
+# secret "custom-secret-jp" (U/D/T for the Japan Cloudflare Tunnel), so it
+# gets a separate endpoint and domain from the us-east and Singapore nodes.
+@app.function(
+    image=vevc_image,
+    secrets=[modal.Secret.from_name("custom-secret-jp")],
+    min_containers=1,
+    max_containers=1,
+    scaledown_window=1200,
+    region=["ap-northeast"],
+)
+@modal.asgi_app()
+def jp():
+    from fastapi import FastAPI
+    from fastapi.responses import PlainTextResponse
+
+    start_supervisor()
+
+    web_app = FastAPI()
+
+    uuid = os.environ["U"]
+
+    @web_app.get("/status", response_class=PlainTextResponse)
+    async def status():
+        start_supervisor()
+        return "UP"
+
+    @web_app.get(f"/{uuid}", response_class=PlainTextResponse)
+    async def sub():
+        start_supervisor()
+        domain = os.environ["D"]
+        sub_url = f"vless://{uuid}@{domain}:443?encryption=none&security=tls&sni={domain}&fp=chrome&insecure=0&allowInsecure=0&type=ws&host={domain}&path=%2F%3Fed%3D2560#modal-ws-argo"
+        return base64.b64encode(sub_url.encode("utf-8"))
+
+    return web_app
+
+
 # Singapore node: same image and subscription logic as main(), pinned to
 # ap-southeast (narrow region, 1.75x base price). Uses its own Modal secret
 # "custom-secret-sg" (U/D/T for the Singapore Cloudflare Tunnel), so it gets
